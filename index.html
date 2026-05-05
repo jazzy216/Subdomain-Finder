@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SUBFIND // Subdomain Recon</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050a0e;
+    --bg2: #080f14;
+    --bg3: #0d1920;
+    --border: #1a3040;
+    --accent: #00d4ff;
+    --accent2: #00ff88;
+    --accent3: #ff4060;
+    --warn: #ffaa00;
+    --text: #c8e8f0;
+    --muted: #4a7080;
+    --glow: 0 0 20px rgba(0,212,255,0.3);
+    --glow2: 0 0 20px rgba(0,255,136,0.3);
+  }
+
+- { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+background: var(–bg);
+color: var(–text);
+font-family: ‘Share Tech Mono’, monospace;
+min-height: 100vh;
+overflow-x: hidden;
+position: relative;
+}
+
+/* Scanline overlay */
+body::before {
+content: ‘’;
+position: fixed;
+inset: 0;
+background: repeating-linear-gradient(
+0deg,
+transparent,
+transparent 2px,
+rgba(0,0,0,0.08) 2px,
+rgba(0,0,0,0.08) 4px
+);
+pointer-events: none;
+z-index: 1000;
+}
+
+/* Grid background */
+body::after {
+content: ‘’;
+position: fixed;
+inset: 0;
+background-image:
+linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+background-size: 40px 40px;
+pointer-events: none;
+z-index: 0;
+}
+
+.container {
+max-width: 900px;
+margin: 0 auto;
+padding: 30px 20px;
+position: relative;
+z-index: 1;
+}
+
+/* Header */
+header {
+text-align: center;
+margin-bottom: 40px;
+}
+
+.logo {
+font-family: ‘Orbitron’, sans-serif;
+font-size: 2.8rem;
+font-weight: 900;
+color: var(–accent);
+text-shadow: var(–glow), 0 0 60px rgba(0,212,255,0.2);
+letter-spacing: 0.15em;
+animation: flicker 8s infinite;
+}
+
+.logo span { color: var(–accent2); }
+
+.tagline {
+color: var(–muted);
+font-size: 0.75rem;
+letter-spacing: 0.3em;
+margin-top: 6px;
+text-transform: uppercase;
+}
+
+@keyframes flicker {
+0%,96%,100% { opacity: 1; }
+97% { opacity: 0.85; }
+98% { opacity: 1; }
+99% { opacity: 0.9; }
+}
+
+/* Panel */
+.panel {
+background: var(–bg2);
+border: 1px solid var(–border);
+border-radius: 4px;
+padding: 24px;
+margin-bottom: 20px;
+position: relative;
+overflow: hidden;
+}
+
+.panel::before {
+content: ‘’;
+position: absolute;
+top: 0; left: 0; right: 0;
+height: 2px;
+background: linear-gradient(90deg, transparent, var(–accent), transparent);
+opacity: 0.6;
+}
+
+.panel-label {
+font-size: 0.65rem;
+letter-spacing: 0.25em;
+color: var(–accent);
+text-transform: uppercase;
+margin-bottom: 16px;
+display: flex;
+align-items: center;
+gap: 8px;
+}
+
+.panel-label::after {
+content: ‘’;
+flex: 1;
+height: 1px;
+background: var(–border);
+}
+
+/* Input row */
+.input-row {
+display: flex;
+gap: 10px;
+flex-wrap: wrap;
+}
+
+.domain-input {
+flex: 1;
+min-width: 200px;
+background: var(–bg3);
+border: 1px solid var(–border);
+border-radius: 3px;
+padding: 12px 16px;
+color: var(–accent);
+font-family: ‘Share Tech Mono’, monospace;
+font-size: 1rem;
+outline: none;
+transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.domain-input::placeholder { color: var(–muted); }
+
+.domain-input:focus {
+border-color: var(–accent);
+box-shadow: 0 0 12px rgba(0,212,255,0.15);
+}
+
+.btn {
+background: transparent;
+border: 1px solid var(–accent);
+color: var(–accent);
+font-family: ‘Orbitron’, sans-serif;
+font-size: 0.7rem;
+font-weight: 700;
+letter-spacing: 0.15em;
+padding: 12px 24px;
+cursor: pointer;
+transition: all 0.2s;
+text-transform: uppercase;
+border-radius: 3px;
+white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+background: var(–accent);
+color: var(–bg);
+box-shadow: var(–glow);
+}
+
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.btn-danger {
+border-color: var(–accent3);
+color: var(–accent3);
+}
+.btn-danger:hover:not(:disabled) {
+background: var(–accent3);
+color: var(–bg);
+box-shadow: 0 0 20px rgba(255,64,96,0.3);
+}
+
+/* Wordlist config */
+.config-grid {
+display: grid;
+grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+gap: 12px;
+margin-bottom: 16px;
+}
+
+.config-item label {
+display: block;
+font-size: 0.65rem;
+letter-spacing: 0.15em;
+color: var(–muted);
+text-transform: uppercase;
+margin-bottom: 6px;
+}
+
+.config-item select,
+.config-item input[type=“number”] {
+width: 100%;
+background: var(–bg3);
+border: 1px solid var(–border);
+border-radius: 3px;
+padding: 8px 12px;
+color: var(–text);
+font-family: ‘Share Tech Mono’, monospace;
+font-size: 0.85rem;
+outline: none;
+transition: border-color 0.2s;
+appearance: none;
+}
+
+.config-item select:focus,
+.config-item input:focus { border-color: var(–accent); }
+
+/* Custom wordlist */
+.custom-area {
+background: var(–bg3);
+border: 1px solid var(–border);
+border-radius: 3px;
+padding: 10px 12px;
+color: var(–text);
+font-family: ‘Share Tech Mono’, monospace;
+font-size: 0.8rem;
+width: 100%;
+resize: vertical;
+min-height: 80px;
+outline: none;
+transition: border-color 0.2s;
+}
+.custom-area:focus { border-color: var(–accent); }
+
+/* Progress */
+.progress-wrap {
+margin-bottom: 12px;
+}
+
+.progress-meta {
+display: flex;
+justify-content: space-between;
+font-size: 0.72rem;
+color: var(–muted);
+margin-bottom: 6px;
+}
+
+.progress-bar-bg {
+background: var(–bg3);
+border: 1px solid var(–border);
+border-radius: 2px;
+height: 6px;
+overflow: hidden;
+}
+
+.progress-bar-fill {
+height: 100%;
+background: linear-gradient(90deg, var(–accent2), var(–accent));
+border-radius: 2px;
+transition: width 0.1s linear;
+box-shadow: 0 0 10px rgba(0,255,136,0.4);
+}
+
+/* Stats row */
+.stats-row {
+display: grid;
+grid-template-columns: repeat(4, 1fr);
+gap: 10px;
+margin-bottom: 16px;
+}
+
+.stat-box {
+background: var(–bg3);
+border: 1px solid var(–border);
+border-radius: 3px;
+padding: 10px 14px;
+text-align: center;
+}
+
+.stat-val {
+font-family: ‘Orbitron’, sans-serif;
+font-size: 1.4rem;
+font-weight: 700;
+color: var(–accent);
+display: block;
+}
+
+.stat-val.found { color: var(–accent2); text-shadow: var(–glow2); }
+.stat-val.failed { color: var(–accent3); }
+.stat-val.warn { color: var(–warn); }
+
+.stat-label {
+font-size: 0.6rem;
+letter-spacing: 0.15em;
+color: var(–muted);
+text-transform: uppercase;
+margin-top: 2px;
+}
+
+/* Results table */
+.results-header {
+display: flex;
+justify-content: space-between;
+align-items: center;
+margin-bottom: 12px;
+}
+
+.results-actions { display: flex; gap: 8px; }
+
+.btn-sm {
+font-size: 0.6rem;
+padding: 6px 14px;
+}
+
+.results-table {
+width: 100%;
+border-collapse: collapse;
+font-size: 0.82rem;
+}
+
+.results-table th {
+text-align: left;
+font-size: 0.6rem;
+letter-spacing: 0.2em;
+text-transform: uppercase;
+color: var(–muted);
+padding: 8px 12px;
+border-bottom: 1px solid var(–border);
+}
+
+.results-table td {
+padding: 8px 12px;
+border-bottom: 1px solid rgba(26,48,64,0.5);
+vertical-align: middle;
+}
+
+.results-table tr:hover td { background: rgba(0,212,255,0.04); }
+
+.sub-name { color: var(–accent); font-weight: bold; }
+.sub-ip { color: var(–text); font-size: 0.78rem; }
+.sub-type { color: var(–muted); font-size: 0.72rem; }
+
+.badge {
+display: inline-block;
+padding: 2px 8px;
+border-radius: 2px;
+font-size: 0.6rem;
+letter-spacing: 0.1em;
+text-transform: uppercase;
+font-weight: bold;
+}
+.badge-found { background: rgba(0,255,136,0.12); color: var(–accent2); border: 1px solid rgba(0,255,136,0.3); }
+.badge-cname { background: rgba(0,212,255,0.1); color: var(–accent); border: 1px solid rgba(0,212,255,0.25); }
+.badge-mx { background: rgba(255,170,0,0.1); color: var(–warn); border: 1px solid rgba(255,170,0,0.25); }
+
+/* Log console */
+.log-console {
+background: var(–bg3);
+border: 1px solid var(–border);
+border-radius: 3px;
+padding: 12px;
+height: 140px;
+overflow-y: auto;
+font-size: 0.74rem;
+line-height: 1.7;
+}
+
+.log-console::-webkit-scrollbar { width: 4px; }
+.log-console::-webkit-scrollbar-track { background: var(–bg3); }
+.log-console::-webkit-scrollbar-thumb { background: var(–border); border-radius: 2px; }
+
+.log-line { color: var(–muted); }
+.log-line.hit { color: var(–accent2); }
+.log-line.err { color: var(–accent3); }
+.log-line.info { color: var(–accent); }
+.log-line.warn { color: var(–warn); }
+
+.cursor-blink {
+display: inline-block;
+width: 7px;
+height: 0.85em;
+background: var(–accent);
+vertical-align: middle;
+animation: blink 1s step-end infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* Empty state */
+.empty-state {
+text-align: center;
+padding: 40px;
+color: var(–muted);
+font-size: 0.8rem;
+letter-spacing: 0.1em;
+}
+
+.empty-state .icon {
+font-size: 2.5rem;
+margin-bottom: 12px;
+display: block;
+opacity: 0.3;
+}
+
+/* DNS resolver badge */
+.resolver-info {
+font-size: 0.65rem;
+color: var(–muted);
+letter-spacing: 0.1em;
+text-align: right;
+margin-top: 8px;
+}
+.resolver-info span { color: var(–accent2); }
+
+/* Disclaimer */
+.disclaimer {
+border: 1px solid rgba(255,170,0,0.2);
+background: rgba(255,170,0,0.04);
+border-radius: 3px;
+padding: 10px 16px;
+font-size: 0.68rem;
+color: var(–warn);
+letter-spacing: 0.05em;
+margin-bottom: 20px;
+}
+
+.disclaimer strong { color: #ffd060; }
+
+/* Responsive */
+@media (max-width: 600px) {
+.logo { font-size: 1.8rem; }
+.stats-row { grid-template-columns: repeat(2, 1fr); }
+.input-row { flex-direction: column; }
+}
+</style>
+
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="logo">SUB<span>FIND</span></div>
+    <div class="tagline">Passive DNS Subdomain Enumerator // OSINT Recon Tool</div>
+  </header>
+
+  <div class="disclaimer">
+    <strong>⚠ AUTHORIZED USE ONLY:</strong> Only scan domains you own or have explicit written permission to test. Unauthorized enumeration may violate the CFAA and similar laws.
+  </div>
+
+  <!-- Target Input -->
+
+  <div class="panel">
+    <div class="panel-label">▸ Target Domain</div>
+    <div class="input-row">
+      <input class="domain-input" id="domainInput" type="text" placeholder="example.com" spellcheck="false" autocomplete="off">
+      <button class="btn" id="startBtn" onclick="startScan()">▶ SCAN</button>
+      <button class="btn btn-danger" id="stopBtn" onclick="stopScan()" disabled>■ STOP</button>
+    </div>
+    <div class="resolver-info">DNS resolver: <span>Cloudflare DoH (1.1.1.1)</span> + <span>Google DoH (8.8.8.8)</span></div>
+  </div>
+
+  <!-- Config -->
+
+  <div class="panel">
+    <div class="panel-label">▸ Scan Configuration</div>
+    <div class="config-grid">
+      <div class="config-item">
+        <label>Wordlist</label>
+        <select id="wordlistSelect" onchange="updateWordlistInfo()">
+          <option value="mini">Mini (50 entries)</option>
+          <option value="common" selected>Common (150 entries)</option>
+          <option value="full">Full (400+ entries)</option>
+          <option value="custom">Custom</option>
+        </select>
+      </div>
+      <div class="config-item">
+        <label>Concurrency</label>
+        <select id="concurrency">
+          <option value="3">Low (3)</option>
+          <option value="8" selected>Medium (8)</option>
+          <option value="15">High (15)</option>
+          <option value="25">Max (25)</option>
+        </select>
+      </div>
+      <div class="config-item">
+        <label>Timeout (ms)</label>
+        <input type="number" id="timeout" value="3000" min="500" max="10000" step="500">
+      </div>
+    </div>
+    <div id="customWordlistWrap" style="display:none">
+      <label style="font-size:0.65rem;letter-spacing:0.15em;color:var(--muted);text-transform:uppercase;display:block;margin-bottom:6px;">Custom subdomains (one per line)</label>
+      <textarea class="custom-area" id="customWordlist" placeholder="www&#10;mail&#10;api&#10;dev&#10;staging"></textarea>
+    </div>
+  </div>
+
+  <!-- Progress -->
+
+  <div class="panel" id="progressPanel" style="display:none">
+    <div class="panel-label">▸ Scan Progress</div>
+    <div class="stats-row">
+      <div class="stat-box">
+        <span class="stat-val" id="statTotal">0</span>
+        <div class="stat-label">Probed</div>
+      </div>
+      <div class="stat-box">
+        <span class="stat-val found" id="statFound">0</span>
+        <div class="stat-label">Found</div>
+      </div>
+      <div class="stat-box">
+        <span class="stat-val failed" id="statNx">0</span>
+        <div class="stat-label">NXDOMAIN</div>
+      </div>
+      <div class="stat-box">
+        <span class="stat-val warn" id="statErrors">0</span>
+        <div class="stat-label">Errors</div>
+      </div>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-meta">
+        <span id="progressLabel">Initializing...</span>
+        <span id="progressPct">0%</span>
+      </div>
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill" id="progressBar" style="width:0%"></div>
+      </div>
+    </div>
+    <div class="log-console" id="logConsole">
+      <div class="log-line info">// SUBFIND initialized <span class="cursor-blink"></span></div>
+    </div>
+  </div>
+
+  <!-- Results -->
+
+  <div class="panel" id="resultsPanel" style="display:none">
+    <div class="results-header">
+      <div class="panel-label" style="margin-bottom:0">▸ Discovered Subdomains</div>
+      <div class="results-actions">
+        <button class="btn btn-sm" onclick="exportCSV()">↓ CSV</button>
+        <button class="btn btn-sm" onclick="exportTXT()">↓ TXT</button>
+        <button class="btn btn-sm" onclick="copyAll()">⎘ COPY</button>
+      </div>
+    </div>
+    <table class="results-table">
+      <thead>
+        <tr>
+          <th>Subdomain</th>
+          <th>IP / CNAME</th>
+          <th>Record</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody id="resultsBody">
+      </tbody>
+    </table>
+    <div class="empty-state" id="emptyState" style="display:none">
+      <span class="icon">◎</span>
+      No subdomains found yet — scan in progress...
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ============================================================
+// WORDLISTS
+// ============================================================
+const WORDLISTS = {
+  mini: ['www','mail','ftp','smtp','pop','imap','api','dev','staging','vpn',
+    'remote','secure','portal','admin','login','blog','shop','store','cdn','static',
+    'assets','img','images','media','files','download','upload','app','mobile',
+    'm','ns1','ns2','mx','mx1','smtp','calendar','meet','docs','wiki',
+    'support','help','status','monitor','dashboard','git','gitlab','github'],
+
+  common: ['www','mail','ftp','smtp','pop','imap','pop3','api','api2','dev',
+    'staging','stage','uat','qa','test','demo','beta','alpha','sandbox','preview',
+    'vpn','remote','ssh','rdp','secure','portal','admin','login','auth','sso',
+    'oauth','blog','shop','store','ecommerce','cdn','static','assets','img',
+    'images','media','files','download','upload','s3','bucket','app','mobile',
+    'm','ns1','ns2','ns3','mx','mx1','mx2','smtp','postfix','imap','webmail',
+    'calendar','meet','video','zoom','conf','docs','wiki','kb','knowledge',
+    'support','help','helpdesk','tickets','jira','status','monitor','uptime',
+    'dashboard','analytics','stats','metrics','git','gitlab','github','code',
+    'ci','jenkins','build','deploy','registry','docker','k8s','kube','internal',
+    'intranet','corp','employee','hr','finance','accounting','erp','crm',
+    'salesforce','legacy','old','backup','archive','test1','test2','dev1','dev2',
+    'staging1','prod','production','live','web','web1','web2','server','server1',
+    'host','vps','cloud','aws','azure','gcp','proxy','gateway','lb','loadbalancer',
+    'waf','edge','dc','datacenter','office','vpn2','vpn3','owa','exchange',
+    'autodiscover','cpanel','whm','plesk','panel','ftp2','sftp','rsync',
+    'agent','api-dev','api-staging','api-v1','api-v2','rest','graphql','ws',
+    'websocket','socket','stream','push','chat','forum','community'],
+
+  full: [] // will be generated
+};
+
+// Generate full list
+{
+  const base = [...WORDLISTS.common];
+  const extras = ['_dmarc','_domainkey','_acme-challenge','dmarc','spf','dkim',
+    'admin2','administrator','root','superadmin','manager','manage','control',
+    'panel2','cpanel2','directadmin','webadmin','siteadmin','hostmaster',
+    'dev3','dev4','uat2','qa2','qa3','testing','testenv','devenv',
+    'api3','api4','api-test','api-qa','api-prod','api-gateway','gw',
+    'cdn2','cdn3','cdn-eu','cdn-us','cdn-asia','edge2','edge3',
+    'mail2','mail3','smtp2','smtp3','relay','mailrelay','mx3','mx4','dkim',
+    'news','press','media2','pr','marketing','ads','adserver','tracker','analytics2',
+    'report','reports','reporting','bi','datawarehouse','dw','etl','pipeline',
+    'db','database','mysql','postgres','mongo','redis','cache','memcache',
+    'elasticsearch','elastic','kibana','grafana','prometheus','loki','jaeger',
+    'rancher','nomad','vault','consul','terraform','ansible','puppet','chef',
+    'nagios','zabbix','prtg','observability','sentry','bugsnag','rollbar',
+    'ldap','activedirectory','ad','radius','tacacs','identity','idp','sp',
+    'saml','cas','keycloak','okta','ping','onelogin','jumpcloud',
+    'firewall','ids','ips','siem','splunk','elk','graylog','wazuh','nessus',
+    'qualys','rapid7','tenable','burp','nmap','scan','pentest',
+    'sharepoint','confluence','notion','slack','teams','zoom2','webex',
+    'crm2','hubspot','zendesk','freshdesk','intercom','drift','hotjar',
+    'payment','pay','billing','invoice','stripe','paypal','checkout',
+    'signup','register','account','profile','settings','preferences',
+    'logout','password','reset','forgot','2fa','mfa','totp',
+    'public','private','internal2','external','partner','vendor','supplier',
+    'client','customer','user','users','members','member','subscriber',
+    'newsletter','email','notification','alert','webhook','integration',
+    'marketplace','catalog','inventory','product','products','order','orders',
+    'cart','wishlist','search','recommend','referral','affiliate',
+    'feedback','review','survey','form','forms','quiz','poll'];
+
+  const numbered = [];
+  for (let i = 1; i <= 20; i++) {
+    numbered.push('www'+i,'api'+i,'mail'+i,'dev'+i,'server'+i,'web'+i,'ns'+i,'mx'+i);
+  }
+  WORDLISTS.full = [...new Set([...base, ...extras, ...numbered])];
+}
+
+// ============================================================
+// STATE
+// ============================================================
+let scanActive = false;
+let scanAborted = false;
+let found = [];
+let stats = { total: 0, found: 0, nx: 0, errors: 0 };
+
+// ============================================================
+// UTILS
+// ============================================================
+function updateWordlistInfo() {
+  const val = document.getElementById('wordlistSelect').value;
+  document.getElementById('customWordlistWrap').style.display = val === 'custom' ? 'block' : 'none';
+}
+
+function log(msg, cls='') {
+  const c = document.getElementById('logConsole');
+  const line = document.createElement('div');
+  line.className = 'log-line ' + cls;
+  const ts = new Date().toTimeString().slice(0,8);
+  line.textContent = `[${ts}] ${msg}`;
+  c.appendChild(line);
+  c.scrollTop = c.scrollHeight;
+  // Keep log manageable
+  while (c.children.length > 200) c.removeChild(c.firstChild);
+}
+
+function updateStats() {
+  document.getElementById('statTotal').textContent = stats.total;
+  document.getElementById('statFound').textContent = stats.found;
+  document.getElementById('statNx').textContent = stats.nx;
+  document.getElementById('statErrors').textContent = stats.errors;
+}
+
+function setProgress(done, total, label) {
+  const pct = total > 0 ? Math.round((done/total)*100) : 0;
+  document.getElementById('progressBar').style.width = pct + '%';
+  document.getElementById('progressPct').textContent = pct + '%';
+  document.getElementById('progressLabel').textContent = label || `${done} / ${total}`;
+}
+
+function addResult(subdomain, data) {
+  found.push({ subdomain, ...data });
+  const tbody = document.getElementById('resultsBody');
+  document.getElementById('emptyState').style.display = 'none';
+
+  const ipStr = data.ips?.join(', ') || data.cname || '—';
+  const recordBadge = data.cname
+    ? `<span class="badge badge-cname">CNAME</span>`
+    : data.mx
+    ? `<span class="badge badge-mx">MX</span>`
+    : `<span class="badge badge-found">A</span>`;
+
+  const row = document.createElement('tr');
+  row.innerHTML = `
+    <td class="sub-name">${subdomain}</td>
+    <td class="sub-ip">${escHtml(ipStr)}</td>
+    <td class="sub-type">${data.recordType || 'A'}</td>
+    <td>${recordBadge}</td>
+  `;
+  tbody.appendChild(row);
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ============================================================
+// DNS QUERY VIA DoH
+// ============================================================
+async function dohQuery(name, type, resolver, timeoutMs) {
+  const resolverUrl = resolver === 'cf'
+    ? `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=${type}`
+    : `https://dns.google/resolve?name=${encodeURIComponent(name)}&type=${type}`;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(resolverUrl, {
+      headers: { 'Accept': 'application/dns-json' },
+      signal: ctrl.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error('HTTP '+res.status);
+    return await res.json();
+  } catch(e) {
+    clearTimeout(timer);
+    throw e;
+  }
+}
+
+async function resolveSubdomain(fqdn, timeoutMs) {
+  // Try A record first via Cloudflare
+  try {
+    const data = await dohQuery(fqdn, 'A', 'cf', timeoutMs);
+    if (data.Status === 0 && data.Answer?.length) {
+      const aRecords = data.Answer.filter(r => r.type === 1);
+      const cnameRecords = data.Answer.filter(r => r.type === 5);
+      if (aRecords.length) {
+        return { resolved: true, ips: aRecords.map(r => r.data), recordType: 'A' };
+      }
+      if (cnameRecords.length) {
+        return { resolved: true, cname: cnameRecords[0].data, recordType: 'CNAME' };
+      }
+    }
+    if (data.Status === 3) return { resolved: false, nx: true }; // NXDOMAIN
+  } catch(e) {
+    // Try Google as fallback
+    try {
+      const data2 = await dohQuery(fqdn, 'A', 'google', timeoutMs);
+      if (data2.Status === 0 && data2.Answer?.length) {
+        const aRecords = data2.Answer.filter(r => r.type === 1);
+        if (aRecords.length) return { resolved: true, ips: aRecords.map(r => r.data), recordType: 'A' };
+      }
+      if (data2.Status === 3) return { resolved: false, nx: true };
+    } catch {
+      return { resolved: false, error: true };
+    }
+  }
+  return { resolved: false, nx: true };
+}
+
+// ============================================================
+// SCAN ENGINE
+// ============================================================
+async function startScan() {
+  if (scanActive) return;
+
+  const domain = document.getElementById('domainInput').value.trim().toLowerCase()
+    .replace(/^https?:\/\//,'').replace(/\/.*$/,'');
+  if (!domain || !domain.includes('.')) {
+    document.getElementById('domainInput').style.borderColor = 'var(--accent3)';
+    setTimeout(() => document.getElementById('domainInput').style.borderColor = '', 1000);
+    return;
+  }
+
+  // Build wordlist
+  const wlKey = document.getElementById('wordlistSelect').value;
+  let wordlist;
+  if (wlKey === 'custom') {
+    wordlist = document.getElementById('customWordlist').value
+      .split('\n').map(s => s.trim().toLowerCase()).filter(Boolean);
+    if (!wordlist.length) { alert('Custom wordlist is empty.'); return; }
+  } else {
+    wordlist = [...WORDLISTS[wlKey]];
+  }
+
+  const concurrency = parseInt(document.getElementById('concurrency').value);
+  const timeoutMs = parseInt(document.getElementById('timeout').value);
+
+  // Reset
+  scanActive = true;
+  scanAborted = false;
+  found = [];
+  stats = { total: 0, found: 0, nx: 0, errors: 0 };
+
+  document.getElementById('resultsBody').innerHTML = '';
+  document.getElementById('logConsole').innerHTML = '';
+  document.getElementById('progressPanel').style.display = 'block';
+  document.getElementById('resultsPanel').style.display = 'block';
+  document.getElementById('emptyState').style.display = 'block';
+  document.getElementById('startBtn').disabled = true;
+  document.getElementById('stopBtn').disabled = false;
+
+  updateStats();
+  setProgress(0, wordlist.length, 'Starting...');
+  log(`Target: ${domain}`, 'info');
+  log(`Wordlist: ${wordlist.length} entries | Concurrency: ${concurrency} | Timeout: ${timeoutMs}ms`, 'info');
+  log(`Resolvers: Cloudflare DoH + Google DoH`, 'info');
+  log('─'.repeat(50));
+
+  let idx = 0;
+  let done = 0;
+
+  async function worker() {
+    while (idx < wordlist.length && !scanAborted) {
+      const sub = wordlist[idx++];
+      const fqdn = `${sub}.${domain}`;
+      try {
+        const result = await resolveSubdomain(fqdn, timeoutMs);
+        stats.total++;
+        done++;
+
+        if (result.resolved) {
+          stats.found++;
+          const desc = result.ips ? result.ips.join(', ') : result.cname;
+          log(`✓ FOUND  ${fqdn}  →  ${desc}`, 'hit');
+          addResult(fqdn, result);
+        } else if (result.nx) {
+          stats.nx++;
+        } else if (result.error) {
+          stats.errors++;
+          log(`⚠ ERROR  ${fqdn}`, 'warn');
+        }
+
+        updateStats();
+        setProgress(done, wordlist.length, `Probing ${fqdn}`);
+      } catch(e) {
+        stats.total++;
+        stats.errors++;
+        done++;
+        updateStats();
+      }
+    }
+  }
+
+  // Launch workers
+  const workers = [];
+  for (let i = 0; i < concurrency; i++) workers.push(worker());
+  await Promise.all(workers);
+
+  // Done
+  scanActive = false;
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('stopBtn').disabled = true;
+
+  if (scanAborted) {
+    log('■ Scan aborted by user.', 'warn');
+    setProgress(done, wordlist.length, 'Aborted');
+  } else {
+    setProgress(wordlist.length, wordlist.length, 'Scan complete');
+    log('─'.repeat(50));
+    log(`Scan complete. ${stats.found} subdomain(s) found out of ${stats.total} probed.`, 'info');
+    if (stats.found === 0) {
+      log('No subdomains found. Try a larger wordlist or check the domain.', 'warn');
+      document.getElementById('emptyState').style.display = 'block';
+      document.getElementById('emptyState').querySelector('.icon').textContent = '◎';
+      document.getElementById('emptyState').innerHTML = `<span class="icon">◎</span>No subdomains discovered for <strong>${domain}</strong>.`;
+    }
+  }
+}
+
+function stopScan() {
+  scanAborted = true;
+  scanActive = false;
+  document.getElementById('stopBtn').disabled = true;
+}
+
+// ============================================================
+// EXPORT
+// ============================================================
+function exportCSV() {
+  if (!found.length) return;
+  const rows = ['Subdomain,IP/CNAME,Record Type'];
+  found.forEach(r => {
+    const ip = r.ips?.join(';') || r.cname || '';
+    rows.push(`${r.subdomain},${ip},${r.recordType||'A'}`);
+  });
+  downloadFile(rows.join('\n'), 'subdomains.csv', 'text/csv');
+}
+
+function exportTXT() {
+  if (!found.length) return;
+  const lines = found.map(r => r.subdomain);
+  downloadFile(lines.join('\n'), 'subdomains.txt', 'text/plain');
+}
+
+function copyAll() {
+  if (!found.length) return;
+  navigator.clipboard.writeText(found.map(r => r.subdomain).join('\n'))
+    .then(() => { const b = document.querySelector('.btn-sm'); b.textContent='✓ COPIED'; setTimeout(()=>b.textContent='⎘ COPY',1500); });
+}
+
+function downloadFile(content, filename, mime) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], {type: mime}));
+  a.download = filename;
+  a.click();
+}
+
+// Enter key
+document.getElementById('domainInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !scanActive) startScan();
+});
+</script>
+
+</body>
+</html>
